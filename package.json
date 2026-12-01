@@ -1,0 +1,21 @@
+{
+  "name": "j9kkk-skills",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reusable AI agent skills for real-world engineering workflows.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/j9kkk/skills"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "check": "node scripts/check-skills.mjs",
+    "check-plugin-version": "node scripts/sync-plugin-version.mjs --check",
+    "sync-plugin-version": "node scripts/sync-plugin-version.mjs",
+    "link": "bash scripts/link-skills.sh"
+  }
+}

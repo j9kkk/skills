@@ -1,0 +1,22 @@
+{
+  "name": "j9kkk",
+  "owner": {
+    "name": "j9kkk",
+    "url": "https://github.com/j9kkk"
+  },
+  "description": "j9kkk's reusable AI agent skills for real-world engineering workflows.",
+  "plugins": [
+    {
+      "name": "j9kkk-skills",
+      "source": "./",
+      "description": "Reusable AI agent skills for real-world engineering workflows (WeChat Mini Program headless CI and more).",
+      "category": "engineering",
+      "keywords": [
+        "engineering",
+        "skills",
+        "wechat-miniprogram",
+        "ci-cd"
+      ]
+    }
+  ]
+}

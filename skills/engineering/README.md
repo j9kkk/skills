@@ -1,0 +1,5 @@
+# Engineering
+
+面向真实开发、构建、测试与发布流水的成熟工程类技能。
+
+- **[wechat-miniprogram-ci](./wechat-miniprogram-ci/SKILL.md)**：Linux / macOS 无头编译部署微信小程序（自动部署 `miniprogram-ci`、无门槛引导配置、固定体验版免扫码、自动植入版本号与日期、双机器人隔离正式版）。

@@ -1,0 +1,7 @@
+<view
+  wx:if="{{visible}}"
+  class="mp-build-badge mp-build-badge--{{mode}}"
+  bindtap="onTap"
+>
+  <text class="mp-build-badge__text">{{label}}</text>
+</view>

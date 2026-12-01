@@ -1,0 +1,23 @@
+{
+  "name": "j9kkk-skills",
+  "version": "0.1.0",
+  "description": "Reusable AI agent skills for real-world engineering workflows (WeChat Mini Program headless CI, mobile preview, and more).",
+  "author": {
+    "name": "j9kkk",
+    "url": "https://github.com/j9kkk"
+  },
+  "homepage": "https://github.com/j9kkk/skills",
+  "repository": "https://github.com/j9kkk/skills",
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "agent-skills",
+    "engineering",
+    "wechat-miniprogram",
+    "miniprogram-ci",
+    "ci-cd"
+  ],
+  "skills": [
+    "./skills/engineering/wechat-miniprogram-ci"
+  ]
+}

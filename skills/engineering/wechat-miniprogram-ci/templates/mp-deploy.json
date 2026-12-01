@@ -1,0 +1,52 @@
+{
+  "$schema": "wechat-miniprogram-ci/v1",
+  "appid": "wx1234567890abcdef",
+  "framework": "native",
+  "projectPath": ".",
+  "privateKeyPath": "~/.config/wechat/private.{{APPID}}.key",
+  "buildCommand": "",
+  "preDeployCommand": "npm test",
+  "packNpm": false,
+  "ignores": ["scripts", "test", "tests", ".evidence", "docs"],
+  "setting": {
+    "es6": true,
+    "es7": true,
+    "minified": true,
+    "minifyWXML": true,
+    "minifyWXSS": true,
+    "autoPrefixWXSS": true
+  },
+  "buildMeta": {
+    "file": "utils/build-meta.js",
+    "labelTemplate": "体验版 v{{VERSION}} · {{BUILD_SHORT_DATE}}"
+  },
+  "trial": {
+    "robot": 1,
+    "versionPrefix": "0.1",
+    "apiBase": "https://test-api.example.com",
+    "healthUrl": "https://test-api.example.com/health"
+  },
+  "release": {
+    "robot": 2,
+    "apiBase": "https://api.example.com"
+  },
+  "injections": [
+    {
+      "file": "utils/config.js",
+      "modes": ["trial", "preview", "release"],
+      "assertMatch": ["release:\\s*'https://api\\.example\\.com'"],
+      "replace": [
+        {
+          "modes": ["trial"],
+          "pattern": "trial:\\s*'[^']*'",
+          "replacement": "trial: '{{API_BASE}}'"
+        },
+        {
+          "modes": ["trial", "preview"],
+          "pattern": "develop:\\s*'[^']*'",
+          "replacement": "develop: '{{API_BASE}}'"
+        }
+      ]
+    }
+  ]
+}

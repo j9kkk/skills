@@ -1,0 +1,25 @@
+.mp-build-badge--inline {
+  display: inline-flex;
+  align-items: center;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.mp-build-badge--corner {
+  position: fixed;
+  right: 20rpx;
+  bottom: calc(env(safe-area-inset-bottom) + 128rpx);
+  z-index: 9999;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+}
+
+.mp-build-badge__text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 22rpx;
+  line-height: 1.4;
+  opacity: 0.85;
+}
