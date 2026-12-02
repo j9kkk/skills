@@ -21,9 +21,22 @@
 
 ---
 
+## 安装后怎么用（速查表）
+
+装好技能后无需记忆脚本参数，直接在 Claude Code / Codex / Cursor / Hermes 等 AI 编程工具里用自然语言触发即可：
+
+| 你想做的事 | 直接对 AI 说 | AI 会自动完成 |
+| --- | --- | --- |
+| **首次接入新小程序** | 「把这个小程序接入 Linux 自动部署，我不想每次开微信开发者工具扫码了」 | 自动装 `miniprogram-ci`、识别框架/AppID、查出本机直连公网 IP、引导配密钥与白名单并推首版体验版 |
+| **改完代码手机验收** | 「把首页卡片样式改好后，推一版体验版我手机看看」 | 自动跑单测、探活测试后端、通过 **`skill-ci-体验版`** 覆盖上传并回报构建版本号，手机重开即验免扫码 |
+| **正式版提审发版** | 「体验版没问题了，帮我打 `1.2.0` 正式版上传提审」 | 校验 Git 干净与生产域名护栏、自动隐藏体验角标，通过 **`skill-ci-正式版`** 独立上传，不覆盖体验版 |
+| **临时发预览码 / 排障** | 「帮我出个临时预览码」或「上传报错了帮我用 doctor 查一下」 | 生成 25 分钟预览二维码，或自动诊断 IP 白名单、密钥权限与测试后端连通性 |
+
+---
+
 ## 终端用户真实使用示例
 
-装好技能后，你**不需要背任何脚本参数**，直接在 Claude Code / Codex / Cursor / Hermes 等 AI 编程助手里用自然语言对话即可。
+以下按 5 个真实场景展示完整交互过程（微信后台逐项点击步骤见 [references/onboarding-guide.md](./references/onboarding-guide.md)，多框架配置见 [references/frameworks.md](./references/frameworks.md)，常见报错见 [references/troubleshooting.md](./references/troubleshooting.md)）。
 
 ### 场景 1：首次给一个小程序接入无头部署（零基础）
 

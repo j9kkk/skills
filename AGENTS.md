@@ -13,10 +13,10 @@
 
 将技能放进 `engineering/` 或 `productivity/` 时，必须同步更新 4 处：
 
-1. `skills/<bucket>/<skill-name>/SKILL.md`：包含合法 YAML frontmatter（`name` 与目录名一致，`description` 简洁明确，含 `: ` 的字符串必须加双引号）。
-2. `.claude-plugin/plugin.json`：把 `./skills/<bucket>/<skill-name>` 加入 `skills` 数组。
-3. 根目录 `README.md` 与 `skills/<bucket>/README.md`：补上带 `SKILL.md` 链接的条目。
-4. `docs/<bucket>/<skill-name>.md`：补上人类可读的使用指南（解决什么问题 / 适用场景 / 常见问题 / 验收标准）。
+1. `skills/<bucket>/<skill-name>/SKILL.md`：包含合法 YAML frontmatter（`name` 与目录名一致，`description` 简洁明确，含 `: ` 的字符串必须加双引号），面向 AI Agent 执行。
+2. `skills/<bucket>/<skill-name>/README.md`：面向终端人类用户的使用说明（安装后怎么用、真实对话示例、常见问题、验收标准）。
+3. `.claude-plugin/plugin.json`：把 `./skills/<bucket>/<skill-name>` 加入 `skills` 数组。
+4. 根目录 `README.md` 与 `skills/<bucket>/README.md`：补上带 `README.md` 与 `SKILL.md` 链接的条目（根 README 不堆砌单个技能的详细用法）。
 
 ## 3. 开源可移植性红线
 

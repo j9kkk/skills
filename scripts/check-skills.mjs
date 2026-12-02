@@ -168,12 +168,16 @@ for (const declared of declaredSkills) {
   }
 }
 
-// 3. Validate top-level README, bucket README, and docs/<bucket>/<skill>.md for promoted skills
+// 3. Validate top-level README, bucket README, and per-skill README.md for promoted skills
 const rootReadme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
 for (const s of promotedSkills) {
   const expectedSkillLink = `skills/${s.bucket}/${s.name}/SKILL.md`;
+  const expectedReadmeLink = `skills/${s.bucket}/${s.name}/README.md`;
   if (!rootReadme.includes(expectedSkillLink)) {
     errors.push(`README.md: missing link to ${expectedSkillLink}`);
+  }
+  if (!rootReadme.includes(expectedReadmeLink)) {
+    errors.push(`README.md: missing link to ${expectedReadmeLink}`);
   }
   const bucketReadmePath = path.join(ROOT, "skills", s.bucket, "README.md");
   if (fs.existsSync(bucketReadmePath)) {
@@ -181,10 +185,13 @@ for (const s of promotedSkills) {
     if (!bText.includes(`./${s.name}/SKILL.md`)) {
       errors.push(`skills/${s.bucket}/README.md: missing link to ./${s.name}/SKILL.md`);
     }
+    if (!bText.includes(`./${s.name}/README.md`)) {
+      errors.push(`skills/${s.bucket}/README.md: missing link to ./${s.name}/README.md`);
+    }
   }
-  const docPath = path.join(ROOT, "docs", s.bucket, `${s.name}.md`);
-  if (!fs.existsSync(docPath)) {
-    errors.push(`docs/${s.bucket}/${s.name}.md: missing human-facing documentation page`);
+  const skillReadmePath = path.join(ROOT, "skills", s.bucket, s.name, "README.md");
+  if (!fs.existsSync(skillReadmePath)) {
+    errors.push(`skills/${s.bucket}/${s.name}/README.md: missing human-facing skill README`);
   }
 }
 
