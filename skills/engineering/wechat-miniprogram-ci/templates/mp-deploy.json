@@ -22,12 +22,14 @@
   },
   "trial": {
     "robot": 1,
+    "robotName": "skill-ci-体验版",
     "versionPrefix": "0.1",
     "apiBase": "https://test-api.example.com",
     "healthUrl": "https://test-api.example.com/health"
   },
   "release": {
     "robot": 2,
+    "robotName": "skill-ci-正式版",
     "apiBase": "https://api.example.com"
   },
   "injections": [

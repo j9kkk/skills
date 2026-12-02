@@ -56,6 +56,21 @@ bash scripts/link-skills.sh --hermes   # 或 --claude / --agents / --all
 
 ---
 
+## 安装后怎么用（真实对话示例）
+
+安装完成后无需记忆命令行，在你的 AI 编程工具里直接用自然语言触发即可。以 `wechat-miniprogram-ci` 为例：
+
+| 你想做的事 | 直接对 AI 说 | AI 会自动完成 |
+| --- | --- | --- |
+| **首次接入新小程序** | 「把这个小程序接入 Linux 自动部署，我不想每次开微信开发者工具扫码了」 | 自动装 `miniprogram-ci`、识别框架/AppID、查出本机直连公网 IP、引导配密钥与白名单并推首版体验版 |
+| **改完代码手机验收** | 「把首页卡片样式改好后，推一版体验版我手机看看」 | 自动跑单测、探活测试后端、通过 **`skill-ci-体验版`** 覆盖上传并回报构建版本号，手机重开即验免扫码 |
+| **正式版提审发版** | 「体验版没问题了，帮我打 `1.2.0` 正式版上传提审」 | 校验 Git 干净与生产域名护栏、自动隐藏体验角标，通过 **`skill-ci-正式版`** 独立上传，不覆盖体验版 |
+| **临时发预览码 / 排障** | 「帮我出个临时预览码」或「上传报错了帮我用 doctor 查一下」 | 生成 25 分钟预览二维码，或自动诊断 IP 白名单、密钥权限与测试后端连通性 |
+
+更多端到端对话示范与步骤见 [wechat-miniprogram-ci 上手指南](./docs/engineering/wechat-miniprogram-ci.md)。
+
+---
+
 ## 技能目录
 
 技能按成熟度与用途分桶存放于 `skills/`：
@@ -67,7 +82,7 @@ bash scripts/link-skills.sh --hermes   # 或 --claude / --agents / --all
 
 ### Engineering（工程）
 
-- **[wechat-miniprogram-ci](./skills/engineering/wechat-miniprogram-ci/SKILL.md)**（[上手指南](./docs/engineering/wechat-miniprogram-ci.md)）：在 Linux / macOS 命令行无头编译部署微信小程序。自动安装持久化 `miniprogram-ci`、交互引导配置 AppID/密钥/白名单、通过 `robot: 1` 固定覆盖体验版免去反复扫码、自动植入体验版版本号与构建日期，并通过双机器人硬护栏保证正式提审零误发。
+- **[wechat-miniprogram-ci](./skills/engineering/wechat-miniprogram-ci/SKILL.md)**（[上手指南](./docs/engineering/wechat-miniprogram-ci.md)）：在 Linux / macOS 命令行无头编译部署微信小程序。自动安装持久化 `miniprogram-ci`、交互引导配置 AppID/密钥/白名单、通过 **`skill-ci-体验版`**（`robot: 1`）固定覆盖体验版免去反复扫码、自动植入体验版版本号与构建日期，并通过 **`skill-ci-正式版`**（`robot: 2`）双通道硬护栏保证正式提审零误发。
 
 ### Productivity（效率）
 

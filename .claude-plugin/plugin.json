@@ -1,6 +1,6 @@
 {
   "name": "j9kkk-skills",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Reusable AI agent skills for real-world engineering workflows (WeChat Mini Program headless CI, mobile preview, and more).",
   "author": {
     "name": "j9kkk",

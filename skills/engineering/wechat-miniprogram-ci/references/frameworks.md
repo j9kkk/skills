@@ -24,12 +24,14 @@
   },
   "trial": {
     "robot": 1,
+    "robotName": "skill-ci-体验版",
     "versionPrefix": "0.1",
     "apiBase": "https://test-api.example.com",
     "healthUrl": "https://test-api.example.com/actuator/health"
   },
   "release": {
     "robot": 2,
+    "robotName": "skill-ci-正式版",
     "apiBase": "https://api.example.com"
   },
   "injections": [
@@ -144,8 +146,8 @@
     "file": "utils/build-meta.js",
     "labelTemplate": "体验版 v{{VERSION}} · {{BUILD_SHORT_DATE}}"
   },
-  "trial": { "robot": 1, "versionPrefix": "0.1" },
-  "release": { "robot": 2 },
+  "trial": { "robot": 1, "robotName": "skill-ci-体验版", "versionPrefix": "0.1" },
+  "release": { "robot": 2, "robotName": "skill-ci-正式版" },
   "injections": []
 }
 ```

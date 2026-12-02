@@ -5,8 +5,8 @@
  * Commands:
  *   init     Auto-detect framework/AppID/config files and generate .mp-deploy.json
  *   doctor   Verify Node, miniprogram-ci, private key, direct public IP, backend health, security
- *   trial    Upload fixed trial build via robot 1 (auto version + build date, zero git pollution)
- *   release  Upload production review build via robot 2 (strict version/clean/domain guardrails)
+ *   trial    Upload fixed trial build via skill-ci-体验版 (robot 1, auto version + build date, zero git pollution)
+ *   release  Upload production review build via skill-ci-正式版 (robot 2, strict version/clean/domain guardrails)
  *   preview  Generate fallback 25-min dev QR code (JPEG or terminal ASCII)
  *
  * Usage:
@@ -22,6 +22,12 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ENSURE_CI_SH = path.join(__dirname, "ensure-ci.sh");
+
+const DEFAULT_ROBOT_NAMES = {
+  trial: "skill-ci-体验版",
+  preview: "skill-ci-体验版",
+  release: "skill-ci-正式版",
+};
 
 const DEFAULT_EXCLUDES = [
   ".git",
@@ -132,8 +138,8 @@ function printHelp() {
       "Commands:",
       "  init      探测项目框架/AppID/配置文件，生成 .mp-deploy.json",
       "  doctor    自检 Node / miniprogram-ci / 密钥 / 直连公网 IP / 后端探活 / 安全红线",
-      "  trial     使用 robot 1 上传体验版（自动生成版本号与构建日期，不污染工作区）",
-      "  release   使用 robot 2 上传正式提审版（强制 --version、工作区干净与生产域名护栏）",
+      "  trial     使用 skill-ci-体验版（robot 1）上传体验版（自动生成版本号与构建日期，不污染工作区）",
+      "  release   使用 skill-ci-正式版（robot 2）上传正式提审版（强制 --version、工作区干净与生产域名护栏）",
       "  preview   生成 25 分钟临时开发版预览二维码（支持 image / terminal）",
       "",
       "Common options:",
@@ -153,7 +159,7 @@ function printHelp() {
       "  --version <x.y.z>         版本号（release 必填；trial 默认 0.1.MMDDHHmm）",
       "  --desc <text>             版本备注",
       "  --api <url>               覆盖本次 trial/preview 注入的接口地址",
-      "  --robot <1..30>           覆盖 CI 机器人编号（trial 默认 1，release 默认 2）",
+      "  --robot <1..30>           覆盖底层微信 CI 机器人编号（skill-ci-体验版默认 1，skill-ci-正式版默认 2）",
       "  --skip-tests              跳过 preDeployCommand",
       "  --strict-health           测试后端探活失败时阻断上传",
       "  --allow-dirty             release 允许工作区有未提交修改",
@@ -606,12 +612,14 @@ async function cmdInit(opts) {
     },
     trial: {
       robot: 1,
+      robotName: "skill-ci-体验版",
       versionPrefix: "0.1",
       apiBase: trialApi,
       healthUrl,
     },
     release: {
       robot: 2,
+      robotName: "skill-ci-正式版",
       apiBase: prodApi,
     },
     injections: [],
@@ -765,7 +773,21 @@ async function cmdDoctor(opts) {
       : "未检测到 wx.getUpdateManager()，建议在 app.js onLaunch 中补齐",
   });
 
-  // 10. Security scan
+  // 10. Robot channel mapping
+  const trialRobot = cfg.trial?.robot ?? 1;
+  const releaseRobot = cfg.release?.robot ?? 2;
+  const trialName = cfg.trial?.robotName || DEFAULT_ROBOT_NAMES.trial;
+  const releaseName = cfg.release?.robotName || DEFAULT_ROBOT_NAMES.release;
+  checks.push({
+    name: "双机器人通道隔离",
+    status: trialRobot !== releaseRobot ? "ok" : "fail",
+    detail:
+      trialRobot !== releaseRobot
+        ? `${trialName}(robot:${trialRobot} → 微信后台 ci机器人${trialRobot}) / ${releaseName}(robot:${releaseRobot} → 微信后台 ci机器人${releaseRobot})`
+        : `体验版与正式版机器人编号冲突（均为 ${trialRobot}）`,
+  });
+
+  // 11. Security scan
   const leaks = scanLeakedSecretsInProject(opts.projectDir);
   checks.push({
     name: "凭据安全扫描",
@@ -838,11 +860,16 @@ async function cmdDeploy(opts) {
 
   const defaultRobot = mode === "release" ? (cfg.release?.robot ?? 2) : (cfg.trial?.robot ?? 1);
   const robot = opts.robot ?? defaultRobot;
+  const robotName =
+    (mode === "release" ? cfg.release?.robotName : cfg.trial?.robotName) ||
+    DEFAULT_ROBOT_NAMES[mode];
   if (!Number.isInteger(robot) || robot < 1 || robot > 30) {
     throw new Error(`robot 必须是 1..30 的整数，当前：${robot}`);
   }
   if (mode === "release" && robot === (cfg.trial?.robot ?? 1)) {
-    throw new Error(`安全护栏拦截：正式版 robot(${robot}) 不得与体验版 robot 相同，避免相互覆盖`);
+    throw new Error(
+      `安全护栏拦截：${robotName}(robot:${robot}) 不得与体验版使用相同编号，避免相互覆盖`
+    );
   }
 
   const apiBase =
@@ -904,10 +931,11 @@ async function cmdDeploy(opts) {
     API_BASE: apiBase,
   };
 
-  const desc = (
+  const rawDesc =
     opts.desc ||
-    `${mode} [${git.sha}] ${git.subject}${apiBase ? ` -> ${apiBase}` : ""}`
-  ).slice(0, 120);
+    `[${git.sha}] ${git.subject}${apiBase ? ` -> ${apiBase}` : ""}`;
+  const tagPrefix = `[${robotName}]`;
+  const desc = (rawDesc.startsWith(tagPrefix) ? rawDesc : `${tagPrefix} ${rawDesc}`).slice(0, 120);
 
   const stageRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mp-ci-run-"));
   const stageDir = path.join(stageRoot, "app");
@@ -922,7 +950,9 @@ async function cmdDeploy(opts) {
         dryRun: true,
         mode,
         appid,
+        robotName,
         robot,
+        wechatSubmitterLabel: `ci机器人${robot}`,
         version,
         buildTime: stamps.buildTime,
         gitSha: git.sha,
@@ -1009,7 +1039,9 @@ async function cmdDeploy(opts) {
       ok: true,
       mode,
       appid,
+      robotName,
       robot,
+      wechatSubmitterLabel: `ci机器人${robot}`,
       version,
       buildDate: stamps.buildDate,
       buildTime: stamps.buildTime,
