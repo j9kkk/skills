@@ -67,7 +67,7 @@ bash scripts/link-skills.sh --hermes   # 或 --claude / --agents / --all
 
 ### Engineering（工程）
 
-- **[wechat-miniprogram-ci](./skills/engineering/wechat-miniprogram-ci/README.md)**（[SKILL.md](./skills/engineering/wechat-miniprogram-ci/SKILL.md)）：在 Linux / macOS 命令行无头编译部署微信小程序。自动安装持久化 `miniprogram-ci`、交互引导配置 AppID/密钥/白名单、通过 **`skill-ci-体验版`**（`robot: 1`）固定覆盖体验版免去反复扫码、自动植入体验版版本号与构建日期，并通过 **`skill-ci-正式版`**（`robot: 2`）双通道硬护栏保证正式提审零误发。
+- **[wechat-miniprogram-ci](./skills/engineering/wechat-miniprogram-ci/README.md)**（[SKILL.md](./skills/engineering/wechat-miniprogram-ci/SKILL.md)）：在 Linux / macOS 命令行无头编译部署微信小程序，**零侵入业务仓库**。自动安装持久化 `miniprogram-ci`、外部配置 `~/.config/wechat/deploy/<appid>.json`、通过 **`skill-ci-体验版`**（`robot: 1`）固定覆盖体验版免去反复扫码并在临时目录自动植入版本日期角标与热更新兜底，同时通过 **`skill-ci-正式版`**（`robot: 2`）双通道硬护栏保证正式提审零注入、零误发。
 
 ### Productivity（效率）
 

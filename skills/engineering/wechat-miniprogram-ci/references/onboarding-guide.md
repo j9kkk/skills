@@ -21,7 +21,7 @@ mv /path/to/private.<appid>.key ~/.config/wechat/private.<appid>.key
 chmod 600 ~/.config/wechat/private.<appid>.key
 ```
 
-> **安全边界**：切勿将 `.key` 文件放进小程序 Git 仓库；切勿把 `AppSecret` 写进前端代码或 `.mp-deploy.json`。`AppSecret` 仅用于服务端调用微信接口（登录换 openid、订阅消息、小程序码生成等），应只放在后端 `.env` 或服务器环境变量中。
+> **安全与零侵入边界**：切勿将 `.key` 文件或部署配置放进小程序 Git 仓库（统一存放在 `~/.config/wechat/` 与 `~/.config/wechat/deploy/<appid>.json`）；切勿把 `AppSecret` 写进前端代码或部署配置。`AppSecret` 仅用于服务端调用微信接口（登录换 openid、订阅消息、小程序码生成等），应只放在后端 `.env` 或服务器环境变量中。
 
 ---
 

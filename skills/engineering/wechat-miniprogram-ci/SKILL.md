@@ -1,7 +1,7 @@
 ---
 name: wechat-miniprogram-ci
-description: "Linux 无头编译部署微信小程序：固定体验版免扫码、自动版本日期植入与双机器人隔离发布。"
-version: 0.1.1
+description: "Linux 无头编译部署微信小程序：零侵入业务仓库、固定体验版免扫码、临时目录自动植入版本角标/热更新与双机器人隔离发布。"
+version: 0.2.0
 author: j9kkk
 license: MIT
 platforms: [linux, macos]
@@ -12,13 +12,13 @@ metadata:
 
 # WeChat Mini Program Headless CI (`wechat-miniprogram-ci`)
 
-在 Linux 服务器或 macOS 命令行脱离微信开发者工具，通过官方 `miniprogram-ci` 完成**环境自动安装 → 向导式接入 → 固定体验版免扫码更新 → 自动植入版本与构建日期 → 双机器人隔离正式提审**的完整闭环。
+在 Linux 服务器或 macOS 命令行脱离微信开发者工具，通过官方 `miniprogram-ci` 完成**环境自动安装 → 外部零侵入配置 → 固定体验版免扫码更新 → 临时构建目录自动植入版本角标与热更新兜底 → 双机器人隔离正式提审**的完整闭环。
 
 随附脚本（相对本 `SKILL.md` 所在目录）：
 - `scripts/ensure-ci.sh` — 自动检测并在 `~/.local/lib/mp-ci` 持久化安装 `miniprogram-ci`
-- `scripts/mp-deploy.mjs` — 通用构建、体检与发布引擎（`init` / `doctor` / `trial` / `release` / `preview`）
-- `templates/mp-deploy.json` — 零密钥项目配置模板
-- `templates/mp-build-badge/` — 体验版版本号/日期展示组件模板（正式版零渲染）
+- `scripts/mp-deploy.mjs` — 通用零侵入构建、体检与发布引擎（`init` / `doctor` / `trial` / `release` / `preview`）
+- `templates/mp-deploy.json` — 外部部署配置模板（默认存放 `~/.config/wechat/deploy/<appid>.json`，不放业务仓库）
+- `templates/mp-build-badge/` — 临时构建目录自动注入的体验版角标组件模板（仅 `trial`/`preview` 注入，正式版零存在、业务仓库零改动）
 - `references/` — [公众平台配置指南](references/onboarding-guide.md) · [多框架适配](references/frameworks.md) · [高频排错](references/troubleshooting.md)
 
 ---
@@ -44,11 +44,14 @@ metadata:
 
 ## 不可违反的安全与工程铁律
 
-1. **绝不把 `appSecret` 放进小程序包或 `.mp-deploy.json`**：`miniprogram-ci` 仅需要 `appID` + 代码上传私钥 + IP 白名单。若用户询问 `appSecret`，只提醒其配置在**后端服务的 `.env` / 环境变量**中，严禁写入前端源码或在聊天中明文回显。
-2. **绝不把上传私钥提交进仓库**：私钥统一存放于 `~/.config/wechat/private.<appid>.key`（权限 `600`），禁止放在小程序源码目录内。
-3. **构建注入只在临时 stage 目录进行**：`mp-deploy.mjs` 在 `os.tmpdir()` 复制源码并注入测试域名与构建时间戳，**严禁改脏用户工作区**（避免误提交测试域名或破坏源码快照校验）。
+1. **零侵入业务仓库（最高原则）**：
+   - **绝不向用户业务项目中注入任何代码、组件、占位文件或部署配置**：禁止修改业务仓库的 `app.js`、页面 `.wxml`/`.wxss`/`.js`、`.gitignore`、源码快照或创建 `utils/build-meta.js` / `.mp-deploy.json`。
+   - 部署配置统一存放在仓库外部：`~/.config/wechat/deploy/<appid>.json`（权限 `600`）。
+   - 迭代验收阶段必需的一切辅助文件（测试域名替换、体验版版本号/日期角标 `__mp_ci_badge__`、`wx.getUpdateManager()` 热更新兜底）**全部仅在 `os.tmpdir()` 临时构建目录（stage）中动态生成与植入**，上传后自动销毁，业务仓库 `git status` 始终零改动。
+2. **绝不把 `appSecret` 放进小程序包或部署配置**：`miniprogram-ci` 仅需要 `appID` + 代码上传私钥 + IP 白名单。若用户询问 `appSecret`，只提醒其配置在**后端服务的 `.env` / 环境变量**中，严禁写入前端源码或在聊天中明文回显。
+3. **绝不把上传私钥放进业务仓库**：私钥统一存放于 `~/.config/wechat/private.<appid>.key`（权限 `600`），禁止放在小程序源码目录内。
 4. **双机器人硬隔离**：`skill-ci-体验版`（`robot: 1`）与 `skill-ci-正式版`（`robot: 2`）永远不共用编号，防止体验版与待审版互相覆盖。
-5. **正式版 Fail-Closed 护栏**：正式版上传必须显式指定 `--version x.y.z`、默认要求 git 工作区干净、通过前置测试、校验生产域名为合法 HTTPS 且不含 `localhost`/`192.168`/`test-api`/`trycloudflare`/`.ts.net`，并强制关闭体验版构建标识（`isTrial: false`）。
+5. **正式版 Fail-Closed 护栏与零注入**：正式版上传必须显式指定 `--version x.y.z`、默认要求 git 工作区干净、通过前置测试、校验生产域名为合法 HTTPS 且不含 `localhost`/`192.168`/`test-api`/`trycloudflare`/`.ts.net`，且**完全不注入**体验角标或临时热更新代码（正式包与仓库源码 100% 一致）。
 6. **IP 白名单必须填直连公网 IP**：若服务器开启了 HTTP/HTTPS 代理，必须使用 `curl --noproxy '*'` 获取直连出口 IP（`doctor` 会自动探测），因为 `miniprogram-ci` 上传直连微信接口。
 
 ---
@@ -56,7 +59,7 @@ metadata:
 ## 终端用户典型对话示例（Agent 行为预期）
 
 - **用户说**：「帮我把这个小程序接入 Linux 自动部署，以后我手机直接验收，不想每次开微信开发者工具扫码」
-  - **执行**：按「工作流 1」依次自动装 `miniprogram-ci` → 扫描项目框架与 AppID → 用 `doctor` 查出直连公网 IP → 给出清晰的微信后台一次性配置清单（私钥/IP白名单/合法域名）→ 写入 `.mp-deploy.json` 与版本号日期展示 → 推送首版 **`skill-ci-体验版`** 并引导选为体验版。
+  - **执行**：按「工作流 1」依次自动装 `miniprogram-ci` → 扫描项目框架与 AppID → 用 `doctor` 查出直连公网 IP → 给出清晰的微信后台一次性配置清单（私钥/IP白名单/合法域名）→ 在 `~/.config/wechat/deploy/<appid>.json` 写入外部部署配置（零侵入业务仓库）→ 推送首版 **`skill-ci-体验版`**（临时目录自动植入角标与热更新兜底）并引导选为体验版。
 - **用户说**：「改完首页样式了，推一版体验版我手机看看」
   - **执行**：按「工作流 2」跑单测 → 探活测试后端 → 通过 **`skill-ci-体验版`** 覆盖上传 → 回报通道名、新版本号（如 `v0.1.12012219`）、日期、后端域名与验收点；提示用户手机直接关闭重开体验版即可，不再发 25 分钟预览码。
 - **用户说**：「体验版验收通过了，打一版正式版 `1.2.0` 提审」
@@ -68,9 +71,9 @@ metadata:
 
 ---
 
-## 工作流 1：首次接入（零门槛向导）
+## 工作流 1：首次接入（零门槛、零侵入向导）
 
-当目标小程序尚未配置 `.mp-deploy.json` 或首次在当前机器部署时，按以下 5 步依次推进，**不要跳步让用户自己猜**：
+当目标小程序尚未在 `~/.config/wechat/deploy/<appid>.json` 建立外部配置或首次在当前机器部署时，按以下 5 步依次推进，**不要跳步让用户自己猜，也绝不修改用户业务仓库中的任何文件**：
 
 ### 第 1 步：自动检测并安装 `miniprogram-ci`
 
@@ -99,13 +102,16 @@ node <SKILL_DIR>/scripts/mp-deploy.mjs init --project <小程序目录>
    - **C. 纯静态 / 微信云开发（无自建 HTTP 后端）**：留空 `trial.apiBase` 与 `healthUrl`。
 5. **后端 `appSecret` 核对（仅涉及真实登录/消息推送时提醒）**：确认已在**后端** `.env` 配好 `WECHAT_APP_SECRET`（绝不写入小程序侧），若需 Web 扫码或订阅消息跳体验版，提醒后端设置 `miniprogram_state=trial`。
 
-### 第 3 步：生成 `.mp-deploy.json` 并接入体验版版本/日期显示
+### 第 3 步：生成外部部署配置（零侵入业务仓库）
 
-1. 运行 `init --write` 生成 `.mp-deploy.json`，按项目框架补充 `buildCommand` / `projectPath` / `packNpm` / `injections`（参考 [references/frameworks.md](references/frameworks.md)）。
-2. **接入体验版版本号与日期显示（二选一，与用户确认，推荐方式 A）**：
-   - **方式 A（推荐，嵌入式）**：在项目的「我的 / 设置 / 关于」页底部引入构建元数据（`buildMeta.file` 或在既有 `utils/config.js` 中注入 `BUILD_VERSION` + `BUILD_TIME`），仅在 `envVersion !== 'release'` 时显示 `体验版 v0.1.MMDDHHmm · MM-DD`，点击弹窗显示完整版本、日期时间、Git SHA 与后端域名；正式版完全隐藏，不干扰业务 UI。
-   - **方式 B（兜底，极简角标组件）**：对于没有关于/设置页的极简小程序，复制 `templates/mp-build-badge/` 到项目组件目录并在首页挂载 `<mp-build-badge mode="corner" />`（正式版 `wx:if=false` 零渲染）。
-3. 检查 `app.js`（或框架入口）是否已调用 `wx.getUpdateManager()`；如缺失，建议补齐热更新提示作为冷启动拉新包的兜底。
+1. 运行 `init --write` 将配置写入外部目录 **`~/.config/wechat/deploy/<appid>.json`**（权限 `600`，绝不在业务项目根目录落 `.mp-deploy.json` 或改 `.gitignore`），按项目框架补充 `buildCommand` / `projectPath` / `packNpm` / `injections`（参考 [references/frameworks.md](references/frameworks.md)）。
+2. **体验版版本角标与热更新兜底全自动走临时目录（禁止改业务代码）**：
+   - 保持 `trial.injectBadge: true`（默认）与 `trial.injectUpdateManager: true`（默认）。
+   - 执行 `trial` / `preview` 时，`mp-deploy.mjs` 自动在 `os.tmpdir()` 临时构建目录中：
+     - 注入自包含组件 `/__mp_ci_badge__/mp-build-badge`（注册到临时 `app.json` 的 `usingComponents` 并挂载到首页 `badgePages: "entry"`，点击可查看版本/日期时间/Git SHA/后端域名或暂时隐藏）；
+     - 若临时 `app.js` 尚未包含 `getUpdateManager`，自动追加轻量热更新监听兜底；
+     - 按 `injections` 规则仅在临时目录替换测试后端地址。
+   - **业务仓库源码零改动**；执行 `release` 时上述临时注入全部跳过，正式包与业务源码完全一致。
 
 ### 第 4 步：执行全量自检
 

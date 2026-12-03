@@ -1,5 +1,5 @@
 {
-  "$schema": "wechat-miniprogram-ci/v1",
+  "$schema": "wechat-miniprogram-ci/v2",
   "appid": "wx1234567890abcdef",
   "framework": "native",
   "projectPath": ".",
@@ -16,16 +16,16 @@
     "minifyWXSS": true,
     "autoPrefixWXSS": true
   },
-  "buildMeta": {
-    "file": "utils/build-meta.js",
-    "labelTemplate": "体验版 v{{VERSION}} · {{BUILD_SHORT_DATE}}"
-  },
   "trial": {
     "robot": 1,
     "robotName": "skill-ci-体验版",
     "versionPrefix": "0.1",
     "apiBase": "https://test-api.example.com",
-    "healthUrl": "https://test-api.example.com/health"
+    "healthUrl": "https://test-api.example.com/health",
+    "injectBadge": true,
+    "badgePages": "entry",
+    "labelTemplate": "体验版 v{{VERSION}} · {{BUILD_SHORT_DATE}}",
+    "injectUpdateManager": true
   },
   "release": {
     "robot": 2,

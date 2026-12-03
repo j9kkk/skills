@@ -1,6 +1,6 @@
 # 多框架与多项目形态适配参考
 
-`mp-deploy.mjs` 通过项目根目录的 `.mp-deploy.json` 适配各种小程序技术栈。以下给出 5 类最常见场景的标准配置。
+`mp-deploy.mjs` 通过存放在业务仓库外部的 **`~/.config/wechat/deploy/<appid>.json`** 适配各种小程序技术栈（兼容旧版仓库内 `.mp-deploy.json`），所有体验版辅助文件（角标、热更新、测试域名）均只在 `os.tmpdir()` 临时构建目录生成，业务仓库零侵入。以下给出 6 类最常见场景的标准配置。
 
 ---
 
@@ -154,24 +154,9 @@
 
 ---
 
-## 7. 推荐在 `app.js` 补齐 `wx.getUpdateManager()`
+## 7. 临时目录自动植入热更新与体验角标（零侵入）
 
-冷启动重开体验版时微信通常会自动拉取新包；在 `app.js` 的 `onLaunch()` 补上这段代码，可在偶发命中旧缓存热启时弹窗提示一键重启：
+默认配置下（`trial.injectBadge: true`、`trial.injectUpdateManager: true`），**无需修改业务项目的 `app.js` 或任何页面文件**：
 
-```js
-checkForUpdate() {
-  if (typeof wx === 'undefined' || typeof wx.getUpdateManager !== 'function') return;
-  const updateManager = wx.getUpdateManager();
-  if (!updateManager || typeof updateManager.onUpdateReady !== 'function') return;
-  updateManager.onUpdateReady(() => {
-    wx.showModal({
-      title: '发现新版本',
-      content: '新版本已下载完成，立即重启应用最新改动？',
-      confirmText: '立即重启',
-      success(res) {
-        if (res.confirm) updateManager.applyUpdate();
-      },
-    });
-  });
-}
-```
+- 执行 `trial` / `preview` 时，`mp-deploy.mjs` 在 `os.tmpdir()` 临时构建目录自动注入悬浮体验角标 `/__mp_ci_badge__/mp-build-badge`（可通过 `trial.badgePages` 设为 `"entry"` / `"all"` / 指定页面数组）与轻量 `wx.getUpdateManager()` 监听；
+- 执行 `release` 正式版时**全部跳过**，保证正式提审包与业务仓库源码 100% 一致。

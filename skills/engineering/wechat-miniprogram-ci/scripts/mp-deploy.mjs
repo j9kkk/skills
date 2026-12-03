@@ -22,6 +22,8 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ENSURE_CI_SH = path.join(__dirname, "ensure-ci.sh");
+const BADGE_TEMPLATE_DIR = path.resolve(__dirname, "../templates/mp-build-badge");
+const EXTERNAL_CONFIG_DIR = path.join(os.homedir(), ".config/wechat/deploy");
 
 const DEFAULT_ROBOT_NAMES = {
   trial: "skill-ci-体验版",
@@ -136,20 +138,20 @@ function printHelp() {
       "WeChat Mini Program Headless CI Engine (mp-deploy.mjs)",
       "",
       "Commands:",
-      "  init      探测项目框架/AppID/配置文件，生成 .mp-deploy.json",
-      "  doctor    自检 Node / miniprogram-ci / 密钥 / 直连公网 IP / 后端探活 / 安全红线",
-      "  trial     使用 skill-ci-体验版（robot 1）上传体验版（自动生成版本号与构建日期，不污染工作区）",
-      "  release   使用 skill-ci-正式版（robot 2）上传正式提审版（强制 --version、工作区干净与生产域名护栏）",
+      "  init      探测项目框架/AppID/配置文件，在外部目录 ~/.config/wechat/deploy/<appid>.json 生成零侵入配置",
+      "  doctor    自检 Node / miniprogram-ci / 外部配置 / 密钥 / 直连公网 IP / 后端探活 / 安全红线",
+      "  trial     使用 skill-ci-体验版（robot 1）上传体验版（临时目录自动植入角标、热更新与测试域名，业务仓库零侵入）",
+      "  release   使用 skill-ci-正式版（robot 2）上传正式提审版（零临时注入，强制 --version、工作区干净与生产域名护栏）",
       "  preview   生成 25 分钟临时开发版预览二维码（支持 image / terminal）",
       "",
       "Common options:",
       "  --project <dir>           小程序仓库目录（默认当前目录）",
-      "  --config <file>           配置文件路径（默认 <project>/.mp-deploy.json）",
+      "  --config <file>           配置文件路径（默认 ~/.config/wechat/deploy/<appid>.json，兼容旧版 <project>/.mp-deploy.json）",
       "  --json                    以 JSON 输出诊断/发布结果",
       "",
       "Init options:",
-      "  --write                   写入 .mp-deploy.json（默认仅打印探测结果）",
-      "  --force                   覆盖已存在的 .mp-deploy.json",
+      "  --write                   写入外部配置 ~/.config/wechat/deploy/<appid>.json（默认仅打印探测结果，绝不写入业务仓库）",
+      "  --force                   覆盖已存在的配置文件",
       "  --appid <wx...>           指定 AppID",
       "  --trial-api <url>         指定体验版测试后端地址",
       "  --prod-api <url>          指定正式版生产后端地址",
@@ -321,14 +323,59 @@ function detectProject(projectDir) {
   };
 }
 
+function isValidAppId(appid) {
+  return /^wx[0-9a-f]{16}$/.test(appid || "") && appid !== "wx0000000000000000";
+}
+
+function externalConfigPathFor(appid) {
+  return isValidAppId(appid) ? path.join(EXTERNAL_CONFIG_DIR, `${appid}.json`) : "";
+}
+
 function loadDeployConfig(opts) {
-  const cfgPath = opts.configPath || path.join(opts.projectDir, ".mp-deploy.json");
   const detected = detectProject(opts.projectDir);
-  if (!fs.existsSync(cfgPath)) {
-    return { exists: false, configPath: cfgPath, config: null, detected };
+  if (opts.configPath) {
+    if (!fs.existsSync(opts.configPath)) {
+      return { exists: false, configPath: opts.configPath, configSource: "explicit", config: null, detected };
+    }
+    return {
+      exists: true,
+      configPath: opts.configPath,
+      configSource: "explicit",
+      config: JSON.parse(fs.readFileSync(opts.configPath, "utf8")),
+      detected,
+    };
   }
-  const config = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
-  return { exists: true, configPath: cfgPath, config, detected };
+
+  const appid = opts.appid || detected.appid || "";
+  const externalPath = externalConfigPathFor(appid);
+  if (externalPath && fs.existsSync(externalPath)) {
+    return {
+      exists: true,
+      configPath: externalPath,
+      configSource: "external",
+      config: JSON.parse(fs.readFileSync(externalPath, "utf8")),
+      detected,
+    };
+  }
+
+  const legacyPath = path.join(opts.projectDir, ".mp-deploy.json");
+  if (fs.existsSync(legacyPath)) {
+    return {
+      exists: true,
+      configPath: legacyPath,
+      configSource: "legacy-in-repo",
+      config: JSON.parse(fs.readFileSync(legacyPath, "utf8")),
+      detected,
+    };
+  }
+
+  return {
+    exists: false,
+    configPath: externalPath || path.join(EXTERNAL_CONFIG_DIR, "<appid>.json"),
+    configSource: "external",
+    config: null,
+    detected,
+  };
 }
 
 function resolveKeyPath(config, appid, projectDir) {
@@ -447,7 +494,7 @@ function runShell(cmd, cwd) {
   }
 }
 
-function scanLeakedSecretsInProject(projectDir) {
+function scanLeakedSecretsInProject(projectDir, configPath = "") {
   const findings = [];
   if (!fs.existsSync(projectDir)) return findings;
   for (const entry of fs.readdirSync(projectDir, { withFileTypes: true })) {
@@ -455,11 +502,13 @@ function scanLeakedSecretsInProject(projectDir) {
       findings.push(`项目目录内发现代码上传私钥文件：${entry.name}（应移至 ~/.config/wechat/）`);
     }
   }
-  const deployFile = path.join(projectDir, ".mp-deploy.json");
-  if (fs.existsSync(deployFile)) {
-    const raw = fs.readFileSync(deployFile, "utf8");
-    if (/"appSecret"\s*:\s*"[^"]+"/i.test(raw) || /BEGIN (?:RSA )?PRIVATE KEY/.test(raw)) {
-      findings.push(".mp-deploy.json 不得包含 appSecret 或私钥正文");
+  const filesToScan = [path.join(projectDir, ".mp-deploy.json"), configPath].filter(Boolean);
+  for (const f of new Set(filesToScan)) {
+    if (fs.existsSync(f)) {
+      const raw = fs.readFileSync(f, "utf8");
+      if (/"appSecret"\s*:\s*"[^"]+"/i.test(raw) || /BEGIN (?:RSA )?PRIVATE KEY/.test(raw)) {
+        findings.push(`${f} 不得包含 appSecret 或私钥正文`);
+      }
     }
   }
   return findings;
@@ -584,16 +633,140 @@ function applyFileInjections(stageDir, injections, mode, vars) {
   return applied;
 }
 
+function injectStageUpdateManager(stageDir, mode, cfg) {
+  if (mode === "release") {
+    return { applied: false, reason: "release-zero-injection" };
+  }
+  if (cfg.trial?.injectUpdateManager === false) {
+    return { applied: false, reason: "disabled-by-config" };
+  }
+  const appJsPath = path.join(stageDir, "app.js");
+  if (!fs.existsSync(appJsPath)) {
+    return { applied: false, reason: "app.js-not-found" };
+  }
+  const src = fs.readFileSync(appJsPath, "utf8");
+  if (src.includes("getUpdateManager")) {
+    return { applied: false, reason: "already-present" };
+  }
+  const snippet = [
+    "",
+    "/* __MP_CI_STAGE_UPDATE_MANAGER__ (injected in temporary stage only) */",
+    ";(function () {",
+    "  try {",
+    '    if (typeof wx === "undefined" || typeof wx.getUpdateManager !== "function") return;',
+    "    var um = wx.getUpdateManager();",
+    '    if (!um || typeof um.onUpdateReady !== "function") return;',
+    "    um.onUpdateReady(function () {",
+    '      if (typeof wx.showModal !== "function") return;',
+    "      wx.showModal({",
+    '        title: "发现新版本",',
+    '        content: "体验版新包已就绪，立即重启应用最新改动？",',
+    '        confirmText: "立即重启",',
+    "        success: function (res) {",
+    '          if (res && res.confirm && typeof um.applyUpdate === "function") um.applyUpdate();',
+    "        },",
+    "      });",
+    "    });",
+    '    if (typeof um.onUpdateFailed === "function") um.onUpdateFailed(function () {});',
+    "  } catch (_) {}",
+    "})();",
+    "",
+  ].join("\n");
+  fs.writeFileSync(appJsPath, src + snippet, "utf8");
+  return { applied: true, file: "app.js" };
+}
+
+function injectStageTrialBadge(stageDir, mode, cfg, vars) {
+  if (mode === "release") {
+    return { applied: false, reason: "release-zero-injection", pages: [] };
+  }
+  if (cfg.trial?.injectBadge === false) {
+    return { applied: false, reason: "disabled-by-config", pages: [] };
+  }
+  const appJsonPath = path.join(stageDir, "app.json");
+  const appJson = readJsonSafe(appJsonPath);
+  if (!appJson || !Array.isArray(appJson.pages) || appJson.pages.length === 0) {
+    return { applied: false, reason: "app.json-pages-missing", pages: [] };
+  }
+  if (!fs.existsSync(BADGE_TEMPLATE_DIR)) {
+    return { applied: false, reason: "badge-template-missing", pages: [] };
+  }
+
+  const badgeDirName = "__mp_ci_badge__";
+  const badgeDestDir = path.join(stageDir, badgeDirName);
+  fs.mkdirSync(badgeDestDir, { recursive: true });
+
+  const label = renderTemplate(
+    cfg.trial?.labelTemplate || cfg.buildMeta?.labelTemplate || "体验版 v{{VERSION}} · {{BUILD_SHORT_DATE}}",
+    vars
+  );
+  const metaObj = {
+    isTrial: true,
+    mode: vars.MODE,
+    version: vars.VERSION,
+    buildDate: vars.BUILD_DATE,
+    buildTime: vars.BUILD_TIME,
+    gitSha: vars.GIT_SHA,
+    apiBase: vars.API_BASE,
+    label,
+  };
+
+  for (const file of ["mp-build-badge.json", "mp-build-badge.wxml", "mp-build-badge.wxss"]) {
+    fs.copyFileSync(path.join(BADGE_TEMPLATE_DIR, file), path.join(badgeDestDir, file));
+  }
+  const jsTemplate = fs.readFileSync(path.join(BADGE_TEMPLATE_DIR, "mp-build-badge.js"), "utf8");
+  const injectedJs = jsTemplate.replace(
+    /var BUILD_META = \/\* __MP_CI_BUILD_META__ \*\/[\s\S]*?;/,
+    `var BUILD_META = Object.freeze(${JSON.stringify(metaObj)});`
+  );
+  fs.writeFileSync(path.join(badgeDestDir, "mp-build-badge.js"), injectedJs, "utf8");
+
+  const componentTag = "mp-ci-badge";
+  const componentPath = `/${badgeDirName}/mp-build-badge`;
+  appJson.usingComponents = {
+    ...(appJson.usingComponents || {}),
+    [componentTag]: componentPath,
+  };
+  fs.writeFileSync(appJsonPath, `${JSON.stringify(appJson, null, 2)}\n`, "utf8");
+
+  const badgePagesCfg = cfg.trial?.badgePages ?? "entry";
+  let targetPages = [];
+  if (badgePagesCfg === "all") {
+    targetPages = appJson.pages.slice();
+  } else if (Array.isArray(badgePagesCfg)) {
+    targetPages = badgePagesCfg.map((p) => String(p).replace(/^\/+/, ""));
+  } else {
+    targetPages = [appJson.pages[0]];
+  }
+
+  const patchedPages = [];
+  for (const page of targetPages) {
+    const wxmlPath = path.join(stageDir, `${page}.wxml`);
+    if (!fs.existsSync(wxmlPath)) continue;
+    const wxml = fs.readFileSync(wxmlPath, "utf8");
+    if (wxml.includes(`<${componentTag}`)) continue;
+    fs.writeFileSync(wxmlPath, `${wxml}\n<${componentTag} mode="corner" />\n`, "utf8");
+    patchedPages.push(page);
+  }
+
+  return {
+    applied: patchedPages.length > 0,
+    component: componentPath,
+    label,
+    pages: patchedPages,
+  };
+}
+
 async function cmdInit(opts) {
   const detected = detectProject(opts.projectDir);
-  const cfgPath = opts.configPath || path.join(opts.projectDir, ".mp-deploy.json");
   const appid = opts.appid || detected.appid || "wx0000000000000000";
+  const cfgPath = opts.configPath || externalConfigPathFor(appid) || path.join(EXTERNAL_CONFIG_DIR, `${appid}.json`);
   const trialApi = opts.trialApi || "";
   const prodApi = opts.prodApi || "";
   const healthUrl = opts.healthUrl || (trialApi ? `${trialApi.replace(/\/+$/, "")}/actuator/health` : "");
 
   const template = {
-    $schema: "wechat-miniprogram-ci/v1",
+    $schema: "wechat-miniprogram-ci/v2",
     appid,
     framework: detected.framework,
     projectPath: detected.projectPath,
@@ -603,19 +776,16 @@ async function cmdInit(opts) {
     packNpm: detected.packNpm,
     ignores: ["scripts", "test", "tests", ".evidence", "docs"],
     setting: detected.setting,
-    buildMeta: {
-      file:
-        detected.projectPath === "."
-          ? "utils/build-meta.js"
-          : path.posix.join(detected.projectPath, "utils/build-meta.js"),
-      labelTemplate: "体验版 v{{VERSION}} · {{BUILD_SHORT_DATE}}",
-    },
     trial: {
       robot: 1,
       robotName: "skill-ci-体验版",
       versionPrefix: "0.1",
       apiBase: trialApi,
       healthUrl,
+      injectBadge: true,
+      badgePages: "entry",
+      labelTemplate: "体验版 v{{VERSION}} · {{BUILD_SHORT_DATE}}",
+      injectUpdateManager: true,
     },
     release: {
       robot: 2,
@@ -626,10 +796,16 @@ async function cmdInit(opts) {
   };
 
   if (opts.write) {
+    if (!opts.configPath && !isValidAppId(appid)) {
+      throw new Error(
+        "零侵入模式将配置写入 ~/.config/wechat/deploy/<appid>.json，请通过 --appid <wx...> 指定真实 AppID（或确认 project.config.json 已含 AppID）。"
+      );
+    }
     if (fs.existsSync(cfgPath) && !opts.force) {
       throw new Error(`${cfgPath} 已存在，如需覆盖请加 --force`);
     }
-    fs.writeFileSync(cfgPath, `${JSON.stringify(template, null, 2)}\n`, "utf8");
+    fs.mkdirSync(path.dirname(cfgPath), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(cfgPath, `${JSON.stringify(template, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   }
 
   const out = {
@@ -645,15 +821,20 @@ async function cmdInit(opts) {
   }
 
   console.log(`项目目录：${opts.projectDir}`);
+  console.log(`外部配置路径（零侵入仓库）：${cfgPath}`);
   console.log(`识别框架：${detected.framework}（产物目录：${detected.projectPath}）`);
   console.log(`识别 AppID：${detected.appid || "(未自动检出，需手动填写)"}`);
   console.log(`识别配置候选：${detected.configCandidates.join(", ") || "(无)"}`);
   console.log(`识别测试命令：${detected.preDeployCommand || "(无)"}`);
-  console.log(`app.js 更新检测：${detected.hasUpdateManager ? "已接入 getUpdateManager" : "未检测到 getUpdateManager（建议接入）"}`);
+  console.log(
+    `体验版零侵入能力：trial/preview 自动在临时目录植入版本日期角标 + ${
+      detected.hasUpdateManager ? "沿用项目已有 getUpdateManager" : "自动植入 getUpdateManager 热更新兜底"
+    }（不修改业务源码）`
+  );
   if (opts.write) {
-    console.log(`已写入配置：${cfgPath}`);
+    console.log(`已写入外部配置：${cfgPath}（权限 600，业务仓库零改动）`);
   } else {
-    console.log(`提示：加上 --write 生成 ${path.basename(cfgPath)}，再按需补充 trial.apiBase 与 injections。`);
+    console.log(`提示：加上 --write 生成外部配置 ${cfgPath}，再按需补充 trial.apiBase 与 injections。`);
   }
 }
 
@@ -683,10 +864,15 @@ async function cmdDoctor(opts) {
   });
 
   // 3. Config file
+  const cfgDetail = loaded.exists
+    ? loaded.configSource === "legacy-in-repo"
+      ? `${loaded.configPath}（位于业务仓库内，建议移至 ${externalConfigPathFor(cfg.appid || loaded.detected.appid) || "~/.config/wechat/deploy/<appid>.json"} 以实现零侵入）`
+      : `${loaded.configPath}（外部配置，业务仓库零侵入）`
+    : `未找到（预期路径：${loaded.configPath}，可运行 init --write 生成）`;
   checks.push({
-    name: "项目配置 (.mp-deploy.json)",
-    status: loaded.exists ? "ok" : "warn",
-    detail: loaded.exists ? loaded.configPath : "未找到，可运行 init --write 生成",
+    name: "外部部署配置",
+    status: loaded.exists ? (loaded.configSource === "legacy-in-repo" ? "warn" : "ok") : "warn",
+    detail: cfgDetail,
   });
 
   // 4. AppID
@@ -764,13 +950,21 @@ async function cmdDoctor(opts) {
     detail: prodErr || (prodApi ? `${prodApi}（HTTPS 合法）` : "未单独配置 release.apiBase"),
   });
 
-  // 9. UpdateManager check
+  // 9. Zero-intrusion stage instrumentation check
+  const stageBadgeOn = cfg.trial?.injectBadge !== false;
+  const stageUmOn = cfg.trial?.injectUpdateManager !== false;
+  const umDesc = loaded.detected.hasUpdateManager
+    ? `项目 ${loaded.detected.appEntry} 已含 getUpdateManager`
+    : stageUmOn
+      ? "trial/preview 临时目录自动植入 getUpdateManager（零侵入源码）"
+      : "已关闭自动植入 getUpdateManager";
+  const badgeDesc = stageBadgeOn
+    ? `trial/preview 临时目录自动植入版本角标（pages: ${JSON.stringify(cfg.trial?.badgePages ?? "entry")}，release 零注入）`
+    : "已关闭自动植入体验角标";
   checks.push({
-    name: "热更新兜底 (getUpdateManager)",
-    status: loaded.detected.hasUpdateManager ? "ok" : "warn",
-    detail: loaded.detected.hasUpdateManager
-      ? `已在 ${loaded.detected.appEntry} 检测到 getUpdateManager`
-      : "未检测到 wx.getUpdateManager()，建议在 app.js onLaunch 中补齐",
+    name: "零侵入临时目录植入",
+    status: "ok",
+    detail: `${badgeDesc}；${umDesc}`,
   });
 
   // 10. Robot channel mapping
@@ -788,11 +982,11 @@ async function cmdDoctor(opts) {
   });
 
   // 11. Security scan
-  const leaks = scanLeakedSecretsInProject(opts.projectDir);
+  const leaks = scanLeakedSecretsInProject(opts.projectDir, loaded.exists ? loaded.configPath : "");
   checks.push({
     name: "凭据安全扫描",
     status: leaks.length === 0 ? "ok" : "fail",
-    detail: leaks.length === 0 ? "项目目录未发现泄露私钥或 appSecret" : leaks.join("；"),
+    detail: leaks.length === 0 ? "项目目录及外部配置未发现泄露私钥或 appSecret" : leaks.join("；"),
   });
 
   const failed = checks.filter((c) => c.status === "fail");
@@ -878,7 +1072,7 @@ async function cmdDeploy(opts) {
       : (opts.api || cfg.trial?.apiBase || "").replace(/\/+$/, "");
 
   // Security scan
-  const leaks = scanLeakedSecretsInProject(opts.projectDir);
+  const leaks = scanLeakedSecretsInProject(opts.projectDir, loaded.exists ? loaded.configPath : "");
   if (leaks.length > 0) {
     throw new Error(`安全扫描未通过：\n- ${leaks.join("\n- ")}`);
   }
@@ -944,12 +1138,15 @@ async function cmdDeploy(opts) {
     copyProjectInto(sourceDir, stageDir, cfg.ignores || [], Boolean(cfg.packNpm));
     const metaWritten = writeBuildMetaFile(stageDir, cfg.buildMeta, vars);
     const injectedFiles = applyFileInjections(stageDir, cfg.injections, mode, vars);
+    const stageUpdateManager = injectStageUpdateManager(stageDir, mode, cfg);
+    const stageTrialBadge = injectStageTrialBadge(stageDir, mode, cfg, vars);
 
     if (opts.dryRun) {
       const dryOut = {
         dryRun: true,
         mode,
         appid,
+        configPath: loaded.exists ? loaded.configPath : null,
         robotName,
         robot,
         wechatSubmitterLabel: `ci机器人${robot}`,
@@ -960,6 +1157,10 @@ async function cmdDeploy(opts) {
         desc,
         metaWritten,
         injectedFiles,
+        stageInjections: {
+          updateManager: stageUpdateManager,
+          trialBadge: stageTrialBadge,
+        },
         healthResult,
       };
       console.log(JSON.stringify(dryOut, null, 2));
@@ -1039,6 +1240,7 @@ async function cmdDeploy(opts) {
       ok: true,
       mode,
       appid,
+      configPath: loaded.exists ? loaded.configPath : null,
       robotName,
       robot,
       wechatSubmitterLabel: `ci机器人${robot}`,
@@ -1050,6 +1252,10 @@ async function cmdDeploy(opts) {
       desc,
       metaWritten,
       injectedFiles,
+      stageInjections: {
+        updateManager: stageUpdateManager,
+        trialBadge: stageTrialBadge,
+      },
       ...(qrPath ? { qrPath } : {}),
       ciVersion,
       ciFrom,

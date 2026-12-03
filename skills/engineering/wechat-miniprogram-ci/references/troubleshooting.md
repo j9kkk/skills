@@ -24,8 +24,8 @@
 
 - **原因 A**：`trial.apiBase` 填的是局域网 IP（如 `192.168.x.x`），手机切到 5G 后根本连不通。
   - **解法**：改用公网 HTTPS 域名反代，或手机与服务器连同一个内网穿透（如 Tailscale）并开启调试模式。
-- **原因 B**：公网 HTTPS 测试域名未加入微信公众平台「服务器域名」白名单。
-  - **解法**：把 `https://test-api.example.com` 加入后台 `request` / `uploadFile` / `downloadFile` 合法域名；或临时点小程序右上角 **「···」→「打开调试」**。
+- **原因 B**：公网 HTTPS 测试域名未加入微信公众平台「服务器域名」白名单，或体验版旧版本缓存尚未刷新新加的合法域名。
+  - **解法**：把 `https://test-api.example.com` 加入后台 `request` / `uploadFile` / `downloadFile` 合法域名并保存；若保存后体验版仍报错，点一次右上角 **「···」→「打开调试」** 触发微信强制刷新合法域名缓存（刷新后再关闭调试即可正常直连）。
 
 ## 5. `npm install miniprogram-ci` 失败或报 `EALLOWREMOTE`
 
